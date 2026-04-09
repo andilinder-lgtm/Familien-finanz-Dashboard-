@@ -1,0 +1,70 @@
+# Familien-Budgetplanungs-App mit Streamlit und Plotly
+
+import streamlit as st
+import pandas as pd
+import plotly.express as px
+
+st.set_page_config(page_title="Familien-Budget Dashboard", layout="wide")
+
+st.title("Familien-Budget Dashboard")
+
+# -------------------------------
+# Eingaben: Budgets und Ausgaben
+# -------------------------------
+st.sidebar.header("Budget & Ausgaben eingeben")
+
+family_members = st.sidebar.text_area(
+    "Familienmitglieder (Komma getrennt)", "Mama,Papa,Kind1,Kind2"
+).split(",")
+
+categories = st.sidebar.text_area(
+    "Ausgabenkategorien (Komma getrennt)", "Lebensmittel,Miete,Freizeit,Versicherungen"
+).split(",")
+
+data_input = []
+for member in family_members:
+    st.sidebar.subheader(f"{member} Budget & Ausgaben")
+    budget = st.sidebar.number_input(f"{member} Gesamtbudget", min_value=0.0, value=1000.0)
+    member_data = {"Name": member, "Budget": budget}
+    for cat in categories:
+        member_data[cat] = st.sidebar.number_input(f"{member} - {cat} Ausgaben", min_value=0.0, value=0.0)
+    data_input.append(member_data)
+
+df = pd.DataFrame(data_input)
+
+# -------------------------------
+# Analyse
+# -------------------------------
+df["Gesamtausgaben"] = df[categories].sum(axis=1)
+df["Abweichung"] = df["Budget"] - df["Gesamtausgaben"]
+df["Budget Status"] = df["Abweichung"].apply(lambda x: "Überschritten" if x < 0 else "OK")
+
+# Einsparpotenzial
+df["Einsparpotenzial"] = df.apply(lambda row: max(row["Abweichung"], 0), axis=1)
+
+# -------------------------------
+# Dashboard Darstellung
+# -------------------------------
+st.subheader("Monatliche Auswertung")
+
+st.dataframe(df)
+
+# Gesamtausgaben pro Kategorie
+st.subheader("Gesamtausgaben pro Kategorie")
+category_totals = df[categories].sum().reset_index()
+category_totals.columns = ["Kategorie", "Ausgaben"]
+fig_cat = px.bar(category_totals, x="Kategorie", y="Ausgaben", text="Ausgaben")
+st.plotly_chart(fig_cat, use_container_width=True)
+
+# Budgetabweichung pro Mitglied
+st.subheader("Budgetabweichung pro Familienmitglied")
+fig_budget = px.bar(df, x="Name", y="Abweichung", color="Budget Status", text="Abweichung")
+st.plotly_chart(fig_budget, use_container_width=True)
+
+# Empfehlungen
+st.subheader("Empfehlungen zur Optimierung")
+for idx, row in df.iterrows():
+    if row["Abweichung"] < 0:
+        st.warning(f"{row['Name']} hat das Budget um {abs(row['Abweichung']):.2f}€ überschritten.")
+    elif row["Einsparpotenzial"] > 0:
+        st.success(f"{row['Name']} könnte bis zu {row['Einsparpotenzial']:.2f}€ sparen.")
